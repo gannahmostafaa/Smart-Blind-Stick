@@ -1,0 +1,80 @@
+// Pin definitions
+#define IR_PIN 2
+#define BUZZER_PIN 4
+#define TRIG_PIN 9
+#define ECHO_PIN 10
+#define WATER_PIN A0
+#define WATER_THRESHOLD 400  // عدّلها بعد ما تقرا القيم وانت جاف ومغمّس
+#define DIST_LIMIT 20        // سم (مدى الالترا سونيك)
+
+long duration;
+int distance;
+
+void setup() {
+  Serial.begin(9600);
+
+  pinMode(IR_PIN, INPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+}
+
+// بيبة واحدة: مدتها beepTime وبعدها سكوت pauseTime
+void beep(int beepTime, int pauseTime) {
+  digitalWrite(BUZZER_PIN, HIGH);
+  delay(beepTime);
+  digitalWrite(BUZZER_PIN, LOW);
+  delay(pauseTime);
+}
+
+void loop() {
+  // ----------- Ultrasonic Sensor -----------
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  duration = pulseIn(ECHO_PIN, HIGH, 30000);  // timeout
+  if (duration == 0) {
+    distance = 400;                   // مفيش عائق
+  } else {
+    distance = duration * 0.034 / 2;  // cm
+  }
+
+  // ----------- IR Sensor -----------
+  int irValue = digitalRead(IR_PIN);  // LOW = فيه عائق
+
+  // ----------- Water Sensor -----------
+  int waterValue = analogRead(WATER_PIN);
+  bool waterDetected = (waterValue > WATER_THRESHOLD);
+
+  // Debugging
+  Serial.print("Distance: ");
+  Serial.print(distance);
+  Serial.print(" cm | IR: ");
+  Serial.print(irValue);
+  Serial.print(" | Water: ");
+  Serial.println(waterValue);
+
+  // ----------- Conditions -----------
+  if (distance < DIST_LIMIT) {
+    // كل ما المسافة تقل التردد يزيد (الفاصل بين البيبات يقل)
+    int pauseTime = map(distance, 2, DIST_LIMIT, 20, 400);
+    pauseTime = constrain(pauseTime, 20, 400);
+    beep(40, pauseTime);
+  }
+  else if (irValue == LOW) {
+    // عائق قريب جدًا من الـ IR: صوت مستمر
+    digitalWrite(BUZZER_PIN, HIGH);
+    delay(50);
+  }
+  else if (waterDetected) {
+    // مياه: نبضات بطيئة ثابتة
+    beep(100, 300);
+  }
+  else {
+    digitalWrite(BUZZER_PIN, LOW);
+    delay(50);
+  }
+}
